@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FrostLine — Order Portal</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="layout">
+
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-name">❄ FrostLine</div>
+      <div class="logo-sub">Order Portal</div>
+    </div>
+    <nav class="nav">
+      <a class="nav-item active" onclick="showSection('catalog')"><span class="nav-icon">❄</span> Catalog</a>
+      <a class="nav-item" onclick="showSection('cart')"><span class="nav-icon">🛒</span> My Cart <span id="cart-count-badge" class="badge badge-pending hidden" style="margin-left:auto"></span></a>
+      <a class="nav-item" onclick="showSection('myorders')"><span class="nav-icon">📋</span> My Orders</a>
+    </nav>
+    <div class="sidebar-footer">
+      <button class="btn btn-sm" style="width:100%" onclick="Auth.logout()">Sign out</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="page-title" id="page-title">Product Catalog</div>
+      <button class="btn btn-primary btn-sm" onclick="showSection('cart')">
+        🛒 Cart (<span id="cart-count">0</span>)
+      </button>
+    </div>
+
+    <div class="content">
+      <div id="alert" class="alert hidden"></div>
+
+      <!-- ── Catalog ── -->
+      <div id="section-catalog">
+        <div class="toolbar">
+          <input id="search" placeholder="Search products..." oninput="filterProducts()"/>
+          <select id="cat-filter" onchange="filterProducts()">
+            <option value="">All categories</option>
+            <option>SEAFOOD</option><option>POULTRY</option><option>MEAT</option>
+            <option>VEGETABLES</option><option>READY_MEALS</option><option>OTHER</option>
+          </select>
+        </div>
+        <div class="product-grid" id="product-grid"></div>
+      </div>
+
+      <!-- ── Cart ── -->
+      <div id="section-cart" class="hidden">
+        <div id="empty-cart" class="card text-muted" style="text-align:center;padding:40px">
+          Your cart is empty. Browse the catalog to add items.
+        </div>
+        <div id="cart-content" class="hidden">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Product</th><th>Price/kg</th><th>Quantity (kg)</th><th>Subtotal</th><th></th></tr></thead>
+              <tbody id="cart-table"></tbody>
+              <tfoot>
+                <tr><td colspan="3" style="text-align:right;padding:14px 16px;font-weight:600">Total</td>
+                    <td colspan="2" style="padding:14px 16px;font-weight:600;font-size:16px;color:var(--blue)" id="cart-total"></td></tr>
+              </tfoot>
+            </table>
+          </div>
+          <div class="card mt-16">
+            <div class="card-title">Delivery Details</div>
+            <div class="form-group"><label>Delivery Address</label><textarea id="delivery-address" rows="2" placeholder="Enter delivery address"></textarea></div>
+            <div class="form-group"><label>Notes (optional)</label><input id="order-notes" placeholder="Special instructions, timing, etc."/></div>
+            <div style="text-align:right">
+              <button class="btn btn-primary" onclick="placeOrder()">Place Order →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── My Orders ── -->
+      <div id="section-myorders" class="hidden">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Order #</th><th>Items</th><th>Total</th><th>Date</th><th>Status</th></tr></thead>
+            <tbody id="my-orders-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add to cart modal -->
+<div id="modal-cart" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-title" id="cart-modal-title">Add to Cart</div>
+    <input type="hidden" id="cart-product-id"/>
+    <input type="hidden" id="cart-product-price"/>
+    <div class="form-group">
+      <label>Quantity (kg) — minimum 5 kg</label>
+      <input id="cart-qty" type="number" min="5" step="1" value="10"/>
+    </div>
+    <div style="color:var(--muted);font-size:13px">
+      Subtotal: <strong id="cart-subtotal" style="color:var(--blue)">₹0</strong>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-cart')">Cancel</button>
+      <button class="btn btn-primary" onclick="addToCart()">Add to Cart</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/utils.js"></script>
+<script>
+  Auth.requireCustomer();
+
+  let allProducts = [];
+  let cart = {}; // { productId: { product, qty } }
+
+  const sections = ['catalog','cart','myorders'];
+  const titles   = { catalog:'Product Catalog', cart:'My Cart', myorders:'My Orders' };
+
+  function showSection(name) {
+    sections.forEach(s => {
+      document.getElementById('section-'+s).classList.toggle('hidden', s !== name);
+      document.querySelectorAll('.nav-item')[sections.indexOf(s)].classList.toggle('active', s === name);
+    });
+    document.getElementById('page-title').textContent = titles[name];
+    if (name === 'cart')     renderCart();
+    if (name === 'myorders') loadMyOrders();
+  }
+
+  // ── Catalog ───────────────────────────────────────────────────────
+  async function loadCatalog() {
+    allProducts = await api.get('/api/products');
+    renderProducts(allProducts);
+  }
+
+  function renderProducts(list) {
+    document.getElementById('product-grid').innerHTML = list.map(p => `
+      <div class="product-card">
+        <div class="product-thumb">${categoryEmoji[p.category] || '📦'}</div>
+        <div class="product-name">${p.name}</div>
+        <div class="product-cat">${p.category}</div>
+        <div class="product-footer">
+          <div class="product-price">${formatCurrency(p.pricePerKg)}/kg</div>
+          ${p.stockQty > 0
+            ? `<button class="btn btn-sm btn-primary" onclick="openAddToCart(${p.id})">Add</button>`
+            : `<span class="badge badge-cancelled">Out of stock</span>`}
+        </div>
+      </div>`).join('');
+  }
+
+  function filterProducts() {
+    const q   = document.getElementById('search').value.toLowerCase();
+    const cat = document.getElementById('cat-filter').value;
+    renderProducts(allProducts.filter(p =>
+      (!q   || p.name.toLowerCase().includes(q)) &&
+      (!cat || p.category === cat)
+    ));
+  }
+
+  // ── Cart ──────────────────────────────────────────────────────────
+  function openAddToCart(productId) {
+    const p = allProducts.find(x => x.id === productId);
+    document.getElementById('cart-modal-title').textContent = `Add ${p.name} to Cart`;
+    document.getElementById('cart-product-id').value    = p.id;
+    document.getElementById('cart-product-price').value = p.pricePerKg;
+    document.getElementById('cart-qty').value = cart[productId]?.qty || 10;
+    updateSubtotal();
+    openModal('modal-cart');
+  }
+
+  function updateSubtotal() {
+    const qty   = +document.getElementById('cart-qty').value || 0;
+    const price = +document.getElementById('cart-product-price').value || 0;
+    document.getElementById('cart-subtotal').textContent = formatCurrency(qty * price);
+  }
+
+  document.addEventListener('input', e => {
+    if (e.target.id === 'cart-qty') updateSubtotal();
+  });
+
+  function addToCart() {
+    const id  = +document.getElementById('cart-product-id').value;
+    const qty = +document.getElementById('cart-qty').value;
+    const p   = allProducts.find(x => x.id === id);
+    if (!qty || qty < 1) return showAlert('Enter a valid quantity');
+    cart[id] = { product: p, qty };
+    updateCartBadge();
+    closeModal('modal-cart');
+    showAlert(`${p.name} added to cart!`, 'success');
+  }
+
+  function removeFromCart(id) {
+    delete cart[id];
+    updateCartBadge();
+    renderCart();
+  }
+
+  function updateCartBadge() {
+    const count = Object.keys(cart).length;
+    document.getElementById('cart-count').textContent = count;
+    const badge = document.getElementById('cart-count-badge');
+    badge.textContent = count;
+    badge.classList.toggle('hidden', count === 0);
+  }
+
+  function renderCart() {
+    const items  = Object.values(cart);
+    const isEmpty = items.length === 0;
+    document.getElementById('empty-cart').classList.toggle('hidden', !isEmpty);
+    document.getElementById('cart-content').classList.toggle('hidden', isEmpty);
+    if (isEmpty) return;
+
+    let total = 0;
+    document.getElementById('cart-table').innerHTML = items.map(({ product: p, qty }) => {
+      const sub = qty * p.pricePerKg;
+      total += sub;
+      return `<tr>
+        <td><strong>${p.name}</strong><div class="text-muted">${p.category}</div></td>
+        <td>${formatCurrency(p.pricePerKg)}</td>
+        <td><input type="number" value="${qty}" min="1" style="width:80px"
+             onchange="updateQty(${p.id}, this.value)"/></td>
+        <td>${formatCurrency(sub)}</td>
+        <td><button class="btn btn-sm btn-danger" onclick="removeFromCart(${p.id})">✕</button></td>
+      </tr>`;
+    }).join('');
+    document.getElementById('cart-total').textContent = formatCurrency(total);
+  }
+
+  function updateQty(productId, qty) {
+    if (cart[productId]) {
+      cart[productId].qty = +qty;
+      renderCart();
+    }
+  }
+
+  async function placeOrder() {
+    const items = Object.values(cart).map(({ product, qty }) => ({
+      productId: product.id,
+      quantityKg: qty
+    }));
+    if (!items.length) return showAlert('Cart is empty');
+
+    const customerId = Auth.userId(); // assumes userId == customerId for now
+    try {
+      await api.post('/api/orders', {
+        customerId: +customerId,
+        items,
+        deliveryAddress: document.getElementById('delivery-address').value,
+        notes: document.getElementById('order-notes').value,
+      });
+      cart = {};
+      updateCartBadge();
+      showAlert('Order placed successfully!', 'success');
+      showSection('myorders');
+    } catch(e) { showAlert(e.message); }
+  }
+
+  // ── My Orders ─────────────────────────────────────────────────────
+  async function loadMyOrders() {
+    const customerId = Auth.userId();
+    const orders = await api.get(`/api/orders/my-orders/${customerId}`);
+    document.getElementById('my-orders-table').innerHTML = orders.length
+      ? orders.map(o => `
+          <tr>
+            <td>#${o.id}</td>
+            <td>${o.items?.length || 0} item(s)</td>
+            <td>${formatCurrency(o.totalAmount)}</td>
+            <td>${formatDate(o.createdAt)}</td>
+            <td>${badge(o.status)}</td>
+          </tr>`).join('')
+      : '<tr><td colspan="5" class="text-muted">No orders yet.</td></tr>';
+  }
+
+  loadCatalog();
+</script>
+</body>
+</html>

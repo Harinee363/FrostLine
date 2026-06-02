@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FrostLine — Admin</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-name">❄ FrostLine</div>
+      <div class="logo-sub">Admin Portal</div>
+    </div>
+    <nav class="nav">
+      <a class="nav-item active" onclick="showSection('dashboard')"><span class="nav-icon">▦</span> Dashboard</a>
+      <a class="nav-item" onclick="showSection('products')"><span class="nav-icon">❄</span> Products</a>
+      <a class="nav-item" onclick="showSection('orders')"><span class="nav-icon">📋</span> Orders</a>
+      <a class="nav-item" onclick="showSection('customers')"><span class="nav-icon">👥</span> Customers</a>
+      <a class="nav-item" onclick="showSection('stock')"><span class="nav-icon">📦</span> Stock</a>
+    </nav>
+    <div class="sidebar-footer">
+      <button class="btn btn-sm" style="width:100%" onclick="Auth.logout()">Sign out</button>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <div class="topbar">
+      <div class="page-title" id="page-title">Dashboard</div>
+      <div class="flex-center">
+        <span class="text-muted" style="font-size:12px">Admin</span>
+        <div class="avatar">AD</div>
+      </div>
+    </div>
+
+    <div class="content">
+      <div id="alert" class="alert hidden"></div>
+
+      <!-- ── Dashboard ── -->
+      <div id="section-dashboard">
+        <div class="metrics">
+          <div class="metric"><div class="metric-label">Total Products</div><div class="metric-value" id="m-products">—</div></div>
+          <div class="metric"><div class="metric-label">Total Orders</div><div class="metric-value" id="m-orders">—</div></div>
+          <div class="metric"><div class="metric-label">Customers</div><div class="metric-value" id="m-customers">—</div></div>
+          <div class="metric"><div class="metric-label">Low Stock Items</div><div class="metric-value" id="m-lowstock" style="color:var(--amber)">—</div></div>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <div class="card-title">Recent Orders</div>
+            <table><thead><tr><th>Customer</th><th>Amount</th><th>Status</th></tr></thead>
+            <tbody id="recent-orders"></tbody></table>
+          </div>
+          <div class="card">
+            <div class="card-title">Low Stock Alert</div>
+            <table><thead><tr><th>Product</th><th>Stock</th><th>Reorder At</th></tr></thead>
+            <tbody id="low-stock-table"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Products ── -->
+      <div id="section-products" class="hidden">
+        <div class="toolbar">
+          <input id="product-search" placeholder="Search products..." oninput="filterProducts()"/>
+          <select id="product-cat" onchange="filterProducts()">
+            <option value="">All categories</option>
+            <option>SEAFOOD</option><option>POULTRY</option><option>MEAT</option>
+            <option>VEGETABLES</option><option>READY_MEALS</option><option>OTHER</option>
+          </select>
+          <div class="toolbar-right">
+            <button class="btn btn-primary" onclick="openModal('modal-product')">+ Add Product</button>
+          </div>
+        </div>
+        <div class="product-grid" id="product-grid"></div>
+      </div>
+
+      <!-- ── Orders ── -->
+      <div id="section-orders" class="hidden">
+        <div class="toolbar">
+          <select id="order-status-filter" onchange="loadOrders()">
+            <option value="">All statuses</option>
+            <option>PENDING</option><option>CONFIRMED</option><option>PROCESSING</option>
+            <option>OUT_FOR_DELIVERY</option><option>DELIVERED</option><option>CANCELLED</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th>#</th><th>Customer</th><th>Amount</th><th>Date</th><th>Status</th><th>Update Status</th></tr></thead>
+          <tbody id="orders-table"></tbody></table>
+        </div>
+      </div>
+
+      <!-- ── Customers ── -->
+      <div id="section-customers" class="hidden">
+        <div class="toolbar">
+          <input id="customer-search" placeholder="Search customers..." oninput="filterCustomers()"/>
+          <div class="toolbar-right">
+            <button class="btn btn-primary" onclick="openModal('modal-customer')">+ Add Customer</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Business</th><th>Type</th><th>City</th><th>Phone</th><th>Balance</th><th>Portal Access</th></tr></thead>
+            <tbody id="customers-table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ── Stock ── -->
+      <div id="section-stock" class="hidden">
+        <div class="table-wrap">
+          <table><thead><tr><th>Product</th><th>In Stock (kg)</th><th>Reorder Level</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="stock-table"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Product Modal -->
+<div id="modal-product" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-title">Add Product</div>
+    <div class="form-row">
+      <div class="form-group"><label>Name</label><input id="p-name"/></div>
+      <div class="form-group"><label>Category</label>
+        <select id="p-cat"><option>SEAFOOD</option><option>POULTRY</option><option>MEAT</option><option>VEGETABLES</option><option>READY_MEALS</option><option>OTHER</option></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Price per kg (₹)</label><input id="p-price" type="number"/></div>
+      <div class="form-group"><label>Initial Stock (kg)</label><input id="p-stock" type="number"/></div>
+    </div>
+    <div class="form-group"><label>Reorder Level (kg)</label><input id="p-reorder" type="number" value="50"/></div>
+    <div class="form-group"><label>Description</label><textarea id="p-desc" rows="2"></textarea></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-product')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveProduct()">Save Product</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Customer Modal -->
+<div id="modal-customer" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-title">Add Customer</div>
+    <div class="form-row">
+      <div class="form-group"><label>Business Name</label><input id="c-name"/></div>
+      <div class="form-group"><label>Type</label>
+        <select id="c-type"><option>RESTAURANT</option><option>HOTEL</option><option>SHOP</option><option>TIFFIN_SUPPLIER</option></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Contact Person</label><input id="c-contact"/></div>
+      <div class="form-group"><label>Phone</label><input id="c-phone"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Email</label><input id="c-email" type="email"/></div>
+      <div class="form-group"><label>City</label><input id="c-city"/></div>
+    </div>
+    <div class="form-group"><label>Address</label><textarea id="c-address" rows="2"></textarea></div>
+
+    <!-- Portal login section -->
+    <div style="background:var(--bg);border-radius:8px;padding:14px;margin-top:4px;">
+      <div style="font-size:12px;font-weight:500;color:var(--muted);margin-bottom:10px;">
+        🔐 Portal Login (optional — create login so customer can order online)
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Login Email</label><input id="c-login-email" type="email" placeholder="Leave blank to skip"/></div>
+        <div class="form-group"><label>Password</label><input id="c-login-password" type="password" placeholder="Min 6 characters"/></div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-customer')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCustomer()">Save Customer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Create Login Modal (for existing customers) -->
+<div id="modal-create-login" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-title">Create Portal Login</div>
+    <p class="text-muted" style="margin-bottom:16px;font-size:13px">
+      This gives the customer access to the ordering portal at <strong>localhost:8080</strong>
+    </p>
+    <input type="hidden" id="login-customer-id"/>
+    <div class="form-group"><label>Login Email</label><input id="login-email" type="email"/></div>
+    <div class="form-group"><label>Password</label><input id="login-password" type="password" placeholder="Min 6 characters"/></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-create-login')">Cancel</button>
+      <button class="btn btn-primary" onclick="createCustomerLogin()">Create Login</button>
+    </div>
+  </div>
+</div>
+
+<!-- Restock Modal -->
+<div id="modal-restock" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-title">Restock Product</div>
+    <input type="hidden" id="restock-product-id"/>
+    <div class="form-group"><label>Quantity to add (kg)</label><input id="restock-qty" type="number" min="1"/></div>
+    <div class="form-group"><label>Notes</label><input id="restock-notes" placeholder="Supplier name, batch, etc."/></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-restock')">Cancel</button>
+      <button class="btn btn-primary" onclick="submitRestock()">Add Stock</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/utils.js"></script>
+<script>
+  Auth.requireAdmin();
+
+  let allProducts = [], allCustomers = [];
+
+  const sections = ['dashboard','products','orders','customers','stock'];
+  const titles   = {dashboard:'Dashboard',products:'Products',orders:'Orders',customers:'Customers',stock:'Stock Management'};
+
+  function showSection(name) {
+    sections.forEach(s => {
+      document.getElementById('section-'+s).classList.toggle('hidden', s !== name);
+      document.querySelectorAll('.nav-item')[sections.indexOf(s)].classList.toggle('active', s === name);
+    });
+    document.getElementById('page-title').textContent = titles[name];
+    const loaders = {products: loadProducts, orders: loadOrders, customers: loadCustomers, stock: loadStock, dashboard: loadDashboard};
+    loaders[name]?.();
+  }
+
+  // ── Dashboard ─────────────────────────────────────────────────────
+  async function loadDashboard() {
+    const [products, orders, customers, lowStock] = await Promise.all([
+      api.get('/api/products'),
+      api.get('/api/orders'),
+      api.get('/api/admin/customers'),
+      api.get('/api/products/low-stock')
+    ]);
+    document.getElementById('m-products').textContent  = products.length;
+    document.getElementById('m-orders').textContent    = orders.length;
+    document.getElementById('m-customers').textContent = customers.length;
+    document.getElementById('m-lowstock').textContent  = lowStock.length;
+
+    document.getElementById('recent-orders').innerHTML = orders.slice(0,5).map(o => `
+      <tr><td>${o.customer?.businessName || '—'}</td>
+          <td>${formatCurrency(o.totalAmount)}</td>
+          <td>${badge(o.status)}</td></tr>`).join('') || '<tr><td colspan="3" class="text-muted">No orders yet</td></tr>';
+
+    document.getElementById('low-stock-table').innerHTML = lowStock.map(p => `
+      <tr><td>${p.name}</td>
+          <td style="color:var(--amber);font-weight:500">${p.stockQty} kg</td>
+          <td>${p.reorderLevel} kg</td></tr>`).join('') || '<tr><td colspan="3" class="text-muted">All stock levels OK ✓</td></tr>';
+  }
+
+  // ── Products ──────────────────────────────────────────────────────
+  async function loadProducts() {
+    allProducts = await api.get('/api/products');
+    renderProducts(allProducts);
+  }
+
+  function renderProducts(list) {
+    document.getElementById('product-grid').innerHTML = list.length ? list.map(p => `
+      <div class="product-card">
+        <div class="product-thumb">${categoryEmoji[p.category] || '📦'}</div>
+        <div class="product-name">${p.name}</div>
+        <div class="product-cat">${p.category}</div>
+        <div class="product-footer">
+          <div class="product-price">${formatCurrency(p.pricePerKg)}/kg</div>
+          <span class="badge ${p.stockQty <= p.reorderLevel ? 'badge-low' : 'badge-ok'}">${p.stockQty} kg</span>
+        </div>
+      </div>`).join('') : '<p class="text-muted">No products yet. Click + Add Product.</p>';
+  }
+
+  function filterProducts() {
+    const q   = document.getElementById('product-search').value.toLowerCase();
+    const cat = document.getElementById('product-cat').value;
+    renderProducts(allProducts.filter(p =>
+      (!q   || p.name.toLowerCase().includes(q)) &&
+      (!cat || p.category === cat)
+    ));
+  }
+
+  async function saveProduct() {
+    try {
+      await api.post('/api/products', {
+        name: document.getElementById('p-name').value,
+        category: document.getElementById('p-cat').value,
+        pricePerKg: +document.getElementById('p-price').value,
+        stockQty: +document.getElementById('p-stock').value,
+        reorderLevel: +document.getElementById('p-reorder').value,
+        description: document.getElementById('p-desc').value,
+      });
+      closeModal('modal-product');
+      loadProducts();
+      showAlert('Product added!', 'success');
+    } catch(e) { showAlert(e.message); }
+  }
+
+  // ── Orders ────────────────────────────────────────────────────────
+  async function loadOrders() {
+    const status = document.getElementById('order-status-filter').value;
+    const url    = status ? `/api/orders?status=${status}` : '/api/orders';
+    const orders = await api.get(url);
+    document.getElementById('orders-table').innerHTML = orders.length ? orders.map(o => `
+      <tr>
+        <td>#${o.id}</td>
+        <td>${o.customer?.businessName || '—'}</td>
+        <td>${formatCurrency(o.totalAmount)}</td>
+        <td>${formatDate(o.createdAt)}</td>
+        <td>${badge(o.status)}</td>
+        <td>
+          <select onchange="updateOrderStatus(${o.id}, this.value)" class="btn btn-sm">
+            ${['PENDING','CONFIRMED','PROCESSING','OUT_FOR_DELIVERY','DELIVERED','CANCELLED']
+              .map(s => `<option ${s===o.status?'selected':''}>${s}</option>`).join('')}
+          </select>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="6" class="text-muted">No orders found</td></tr>';
+  }
+
+  async function updateOrderStatus(id, status) {
+    try {
+      await api.patch(`/api/orders/${id}/status?status=${status}`);
+      showAlert('Order updated!', 'success');
+    } catch(e) { showAlert(e.message); }
+  }
+
+  // ── Customers ─────────────────────────────────────────────────────
+  async function loadCustomers() {
+    allCustomers = await api.get('/api/admin/customers');
+    renderCustomers(allCustomers);
+  }
+
+  function renderCustomers(list) {
+    document.getElementById('customers-table').innerHTML = list.length ? list.map(c => `
+      <tr>
+        <td><strong>${c.businessName}</strong><div class="text-muted" style="font-size:11px">${c.contactPerson || ''}</div></td>
+        <td>${c.type || '—'}</td>
+        <td>${c.city || '—'}</td>
+        <td>${c.phone || '—'}</td>
+        <td>${formatCurrency(c.outstandingBalance)}</td>
+        <td>
+          <button class="btn btn-sm" onclick="openCreateLogin(${c.id}, '${c.email || ''}')">
+            🔐 Create Login
+          </button>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="6" class="text-muted">No customers yet</td></tr>';
+  }
+
+  function filterCustomers() {
+    const q = document.getElementById('customer-search').value.toLowerCase();
+    renderCustomers(allCustomers.filter(c => c.businessName.toLowerCase().includes(q)));
+  }
+
+  async function saveCustomer() {
+    const loginEmail    = document.getElementById('c-login-email').value;
+    const loginPassword = document.getElementById('c-login-password').value;
+
+    try {
+      // 1. Create the customer record
+      const customer = await api.post('/api/admin/customers', {
+        businessName: document.getElementById('c-name').value,
+        type: document.getElementById('c-type').value,
+        contactPerson: document.getElementById('c-contact').value,
+        phone: document.getElementById('c-phone').value,
+        email: document.getElementById('c-email').value,
+        city: document.getElementById('c-city').value,
+        address: document.getElementById('c-address').value,
+      });
+
+      // 2. If login details provided, create portal access too
+      if (loginEmail && loginPassword) {
+        await api.post('/api/auth/register-customer', {
+          email: loginEmail,
+          password: loginPassword,
+          customerId: customer.id
+        });
+        showAlert(`Customer added with portal access! Login: ${loginEmail}`, 'success');
+      } else {
+        showAlert('Customer added! Use 🔐 Create Login to give portal access later.', 'success');
+      }
+
+      closeModal('modal-customer');
+      loadCustomers();
+    } catch(e) { showAlert(e.message); }
+  }
+
+  function openCreateLogin(customerId, email) {
+    document.getElementById('login-customer-id').value = customerId;
+    document.getElementById('login-email').value = email || '';
+    document.getElementById('login-password').value = '';
+    openModal('modal-create-login');
+  }
+
+  async function createCustomerLogin() {
+    const customerId = document.getElementById('login-customer-id').value;
+    const email      = document.getElementById('login-email').value;
+    const password   = document.getElementById('login-password').value;
+
+    if (!email || !password) return showAlert('Email and password are required');
+    if (password.length < 6)  return showAlert('Password must be at least 6 characters');
+
+    try {
+      await api.post('/api/auth/register-customer', { email, password, customerId: +customerId });
+      closeModal('modal-create-login');
+      showAlert(`Login created! Customer can now sign in with: ${email}`, 'success');
+    } catch(e) { showAlert(e.message); }
+  }
+
+  // ── Stock ─────────────────────────────────────────────────────────
+  async function loadStock() {
+    const products = await api.get('/api/products');
+    document.getElementById('stock-table').innerHTML = products.map(p => `
+      <tr>
+        <td><strong>${p.name}</strong></td>
+        <td>${p.stockQty} kg</td>
+        <td>${p.reorderLevel} kg</td>
+        <td><span class="badge ${p.stockQty <= p.reorderLevel ? 'badge-low' : 'badge-ok'}">
+          ${p.stockQty <= p.reorderLevel ? '⚠ Low' : '✓ OK'}</span></td>
+        <td><button class="btn btn-sm" onclick="openRestock(${p.id})">+ Restock</button></td>
+      </tr>`).join('');
+  }
+
+  function openRestock(productId) {
+    document.getElementById('restock-product-id').value = productId;
+    document.getElementById('restock-qty').value = '';
+    document.getElementById('restock-notes').value = '';
+    openModal('modal-restock');
+  }
+
+  async function submitRestock() {
+    const id    = document.getElementById('restock-product-id').value;
+    const qty   = document.getElementById('restock-qty').value;
+    const notes = document.getElementById('restock-notes').value;
+    try {
+      await api.post(`/api/products/${id}/restock?qty=${qty}&notes=${encodeURIComponent(notes)}`);
+      closeModal('modal-restock');
+      loadStock();
+      showAlert('Stock updated!', 'success');
+    } catch(e) { showAlert(e.message); }
+  }
+
+  loadDashboard();
+</script>
+</body>
+</html>
